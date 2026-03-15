@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Household Habit Orchestrator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/canvas-confetti@1.6.0/dist/confetti.browser.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { font-family: 'Nunito', sans-serif; -webkit-tap-highlight-color: transparent; }
+body { background: #FFF8F0; overscroll-behavior: none; }
+.tab-active { background: linear-gradient(135deg, #FF6B6B, #FF8E53); color: white; box-shadow: 0 4px 15px rgba(255,107,107,0.4); }
+.card-shadow { box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+.habit-card { transition: all 0.3s ease; }
+.habit-card:active { transform: scale(0.97); }
+.member-chip { transition: all 0.2s ease; }
+.member-chip.selected { ring: 3px solid #FF6B6B; }
+.progress-ring { transition: stroke-dashoffset 0.5s ease; }
+.slide-up { animation: slideUp 0.3s ease-out; }
+@keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.pulse-glow { animation: pulseGlow 2s infinite; }
+@keyframes pulseGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(255,107,107,0.4); } 50% { box-shadow: 0 0 0 10px rgba(255,107,107,0); } }
+.modal-overlay { backdrop-filter: blur(4px); }
+.streak-badge { background: linear-gradient(135deg, #FFD93D, #FF6B6B); }
+.energy-low { background: #E8F5E9; border-left: 4px solid #66BB6A; }
+.energy-medium { background: #FFF3E0; border-left: 4px solid #FFA726; }
+.energy-high { background: #FFEBEE; border-left: 4px solid #EF5350; }
+input, select, textarea { font-size: 16px !important; }
+.bottom-nav { padding-bottom: env(safe-area-inset-bottom, 8px); }
+::-webkit-scrollbar { display: none; }
+.checkmark { animation: checkPop 0.4s ease; }
+@keyframes checkPop { 0% { transform: scale(0); } 50% { transform: scale(1.3); } 100% { transform: scale(1); } }
+</style>
+<script>
+tailwind.config = {
+theme: {
+extend: {
+colors: {
+coral: { 50:'#FFF5F5', 100:'#FFE0E0', 200:'#FFB3B3', 300:'#FF8E8E', 400:'#FF6B6B', 500:'#FF4757', 600:'#E83E4E' },
+peach: { 50:'#FFF8F0', 100:'#FFE8CC', 200:'#FFD1A3', 300:'#FFBA7A', 400:'#FF8E53' },
+mint: { 50:'#F0FFF4', 100:'#C6F6D5', 200:'#9AE6B4', 300:'#68D391', 400:'#48BB78' },
+sky: { 50:'#EBF8FF', 100:'#BEE3F8', 200:'#90CDF4', 300:'#63B3ED', 400:'#4299E1' },
+purple: { 50:'#FAF5FF', 100:'#E9D8FD', 200:'#D6BCFA', 300:'#B794F4', 400:'#9F7AEA' }
+}
+}
+}
+}
+</script>
+</head>
+<body class="bg-peach-50 min-h-screen pb-24">
+
+<div id="app">
+<!-- Header -->
+<header class="bg-white/80 backdrop-blur-lg sticky top-0 z-40 px-4 py-3 card-shadow">
+<div class="flex items-center justify-between max-w-lg mx-auto">
+<div>
+<h1 class="text-xl font-extrabold text-gray-800">🏠 Habit Orchestrator</h1>
+<p class="text-xs text-gray-400 font-semibold" id="headerDate"></p>
+</div>
+<div class="flex items-center gap-2">
+<button onclick="showAIOptimize()" class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-400 to-coral-400 flex items-center justify-center text-white text-lg" title="AI Optimize">✨</button>
+<button onclick="showSettings()" class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-lg">⚙️</button>
+</div>
+</div>
+</header>
+
+<!-- Member Selector -->
+<div class="px-4 pt-3 pb-1 max-w-lg mx-auto">
+<div id="memberChips" class="flex gap-2 overflow-x-auto pb-2 scrollbar-hide"></div>
+</div>
+
+<!-- Main Content Area -->
+<main class="px-4 max-w-lg mx-auto" id="mainContent"></main>
+
+<!-- Bottom Navigation -->
+<nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-lg border-t border-gray-100 bottom-nav z-40">
+<div class="flex justify-around max-w-lg mx-auto py-1">
+<button onclick="switchTab('today')" class="flex flex-col items-center py-2 px-4 rounded-xl min-w-[64px] tab-btn" data-tab="today">
+<span class="text-xl">📋</span>
+<span class="text-[10px] font-bold mt-0.5">Today</span>
+</button>
+<button onclick="switchTab('habits')" class="flex flex-col items-center py-2 px-4 rounded-xl min-w-[64px] tab-btn" data-tab="habits">
+<span class="text-xl">🔄</span>
+<span class="text-[10px] font-bold mt-0.5">Habits</span>
+</button>
+<button onclick="switchTab('family')" class="flex flex-col items-center py-2 px-4 rounded-xl min-w-[64px] tab-btn" data-tab="family">
+<span class="text-xl">👨‍👩‍👧‍👦</span>
+<span class="text-[10px] font-bold mt-0.5">Family</span>
+</button>
+<button onclick="switchTab('stats')" class="flex flex-col items-center py-2 px-4 rounded-xl min-w-[64px] tab-btn" data-tab="stats">
+<span class="text-xl">🏆</span>
+<span class="text-[10px] font-bold mt-0.5">Stats</span>
+</button>
+</div>
+</nav>
+
+<!-- Modal Container -->
+<div id="modalOverlay" class="fixed inset-0 bg-black/40 modal-overlay z-50 hidden flex items-end justify-center">
+<div id="modalContent" class="bg-white rounded-t-3xl w-full max-w-lg max-h-[85vh] overflow-y-auto slide-up"></div>
+</div>
+
+<!-- Loading Overlay -->
+<div id="loadingOverlay" class="fixed inset-0 bg-black/30 modal-overlay z-[60] hidden flex items-center justify-center">
+<div class="bg-white rounded-2xl p-6 flex flex-col items-center gap-3 card-shadow">
+<div class="w-12 h-12 border-4 border-coral-400 border-t-transparent rounded-full animate-spin"></div>
+<p class="text-sm font-semibold text-gray-600" id="loadingText">Thinking...</p>
+</div>
+</div>
+</div>
+
+<script>
+// ==================== GLOBAL STATE ====================
+let state = {
+family: [],
+habits: [],
+completions: {},
+currentTab: 'today',
+selectedMember: 'all',
+onboarded: false
+};
+
+let aiTokensInput = 0;
+let aiTokensOutput = 0;
+let aiTotalTime = 0;
+let aiTimeByAlias = {};
+
+const MEMBER_COLORS = ['coral', 'sky', 'mint', 'purple', 'peach'];
+const MEMBER_EMOJIS = ['👩', '👨', '👧', '👦', '👶', '🧒', '👵', '👴'];
+const ENERGY_LEVELS = ['🔋 Low', '⚡ Medium', '🔥 High'];
+const AGE_CATEGORIES = { toddler: '3-5', child: '6-9', preteen: '10-12', teen: '13+', adult: '18+' };
+
+// ==================== PERSISTENCE ====================
+function saveState() {
+localStorage.setItem('habitOrchestrator', JSON.stringify(state));
+}
+
+function loadState() {
+const saved = localStorage.getItem('habitOrchestrator');
+if (saved) {
+state = JSON.parse(saved);
+} else {
+state.onboarded = false;
+}
+}
+
+function getTodayKey() {
+return new Date().toISOString().split('T')[0];
+}
+
+function getCompletionKey(habitId, memberId, date) {
+return `${habitId}_${memberId}_${date || getTodayKey()}`;
+}
+
+// ==================== AI CALLS ====================
+async function callAI(alias, params, retries = 3) {
+const start = Date.now();
+for (let i = 0; i < retries; i++) {
+try {
+const res = await fetch('https://16504442930.work/run_prompt', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ alias, params })
+});
+const data = await res.json();
+if (data.error) throw new Error(JSON.stringify(data));
+const elapsed = Date.now() - start;
+aiTotalTime += elapsed;
+aiTimeByAlias[alias] = (aiTimeByAlias[alias] || 0) + elapsed;
+if (data.usage) {
+aiTokensInput += data.usage.input_tokens || 0;
+aiTokensOutput += data.usage.output_tokens || 0;
+}
+return data;
+} catch (e) {
+if (i === retries - 1) {
+try {
+const errRes = await callAI('genericAI', {
+prompt: `Reformat this error message to be user-friendly and helpful. Include suggestions to fix it. Error: ${e.message}. Return JSON with key "friendlyError" as a string.`
+});
+throw new Error(errRes.friendlyError || e.message);
+} catch (e2) {
+throw new Error(e.message);
+}
+}
+await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+}
+}
+}
+
+// ==================== RENDERING ====================
+function render() {
+const today = new Date();
+document.getElementById('headerDate').textContent = today.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+
+renderMemberChips();
+
+switch (state.currentTab) {
+case 'today': renderToday(); break;
+case 'habits': renderHabits(); break;
+case 'family': renderFamily(); break;
+case 'stats': renderStats(); break;
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+btn.classList.remove('tab-active');
+if (btn.dataset.tab === state.currentTab) btn.classList.add('tab-active');
+});
+}
+
+function renderMemberChips() {
+const container = document.getElementById('memberChips');
+if (state.family.length === 0) { container.innerHTML = ''; return; }
+
+let html = `<button onclick="selectMember('all')" class="member-chip flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all ${state.selectedMember === 'all' ? 'bg-gradient-to-r from-coral-400 to-peach-400 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200'}">👨‍👩‍👧‍👦 All</button>`;
+
+state.family.forEach(m => {
+const isSelected = state.selectedMember === m.id;
+html += `<button onclick="selectMember('${m.id}')" class="member-chip flex-shrink-0 px-4 py-2 rounded-full text-sm font-bold transition-all ${isSelected ? 'bg-gradient-to-r from-coral-400 to-peach-400 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200'}">${m.emoji} ${m.name}</button>`;
+});
+container.innerHTML = html;
+}
+
+function selectMember(id) {
+state.selectedMember = id;
+render();
+}
+
+function switchTab(tab) {
+state.currentTab = tab;
+render();
+}
+
+// ==================== TODAY TAB ====================
+function renderToday() {
+const main = document.getElementById('mainContent');
+if (state.family.length === 0) {
+main.innerHTML = renderOnboarding();
+return;
+}
+
+const todayKey = getTodayKey();
+const assignments = getTodayAssignments();
+const filtered = state.selectedMember === 'all' ? assignments : assignments.filter(a => a.memberId === state.selectedMember);
+
+const completed = filtered.filter(a => state.completions[getCompletionKey(a.habitId, a.memberId, todayKey)]);
+const pending = filtered.filter(a => !state.completions[getCompletionKey(a.habitId, a.memberId, todayKey)]);
+const progress = filtered.length > 0 ? Math.round((completed.length / filtered.length) * 100) : 0;
+
+let html = `
+<div class="slide-up">
+<!-- Progress Card -->
+<div class="bg-white rounded-2xl p-5 card-shadow mb-4 mt-2">
+<div class="flex items-center justify-between mb-3">
+<div>
+<h2 class="text-lg font-extrabold text-gray-800">Today's Progress</h2>
+<p class="text-sm text-gray-400">${completed.length} of ${filtered.length} tasks done</p>
+</div>
+<div class="relative w-16 h-16">
+<svg class="w-16 h-16 -rotate-90" viewBox="0 0 36 36">
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#f0f0f0" stroke-width="3"/>
+<path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="url(#grad)" stroke-width="3" stroke-dasharray="${progress}, 100" class="progress-ring"/>
+<defs><linearGradient id="grad"><stop offset="0%" stop-color="#FF6B6B"/><stop offset="100%" stop-color="#FF8E53"/></linearGradient></defs>
+</svg>
+<span class="absolute inset-0 flex items-center justify-center text-sm font-extrabold text-gray-700">${progress}%</span>
+</div>
+</div>
+${progress === 100 && filtered.length > 0 ? '<div class="bg-mint-50 rounded-xl p-3 text-center"><span class="text-2xl">🎉</span> <span class="font-bold text-mint-400">All done! Amazing teamwork!</span></div>' : ''}
+</div>
+
+<!-- AI Nudge Button -->
+<button onclick="getAINudge()" class="w-full bg-gradient-to-r from-purple-400 to-coral-400 text-white rounded-xl p-3 mb-4 font-bold text-sm card-shadow flex items-center justify-center gap-2 pulse-glow">
+✨ Get Smart Suggestions
+</button>`;
+
+// Energy Quick Set
+if (state.selectedMember !== 'all') {
+const member = state.family.find(m => m.id === state.selectedMember);
+if (member) {
+html += `
+<div class="bg-white rounded-2xl p-4 card-shadow mb-4">
+<p class="text-xs font-bold text-gray-400 mb-2">HOW'S ${member.name.toUpperCase()} FEELING?</p>
+<div class="flex gap-2">
+${[0,1,2].map(level => `
+<button onclick="setEnergy('${member.id}', ${level})" class="flex-1 py-2.5 rounded-xl text-sm font-bold ${(member.energyToday || 1) === level ? ['bg-green-100 text-green-700 ring-2 ring-green-400','bg-yellow-100 text-yellow-700 ring-2 ring-yellow-400','bg-red-100 text-red-700 ring-2 ring-red-400'][level] : 'bg-gray-50 text-gray-500'}">${ENERGY_LEVELS[level]}</button>
+`).join('')}
+</div>
+</div>`;
+}
+}
+
+// Pending Tasks
+if (pending.length > 0) {
+html += `<p class="text-xs font-bold text-gray-400 mb-2 px-1">TO DO (${pending.length})</p>`;
+pending.forEach(a => {
+const habit = state.habits.find(h => h.id === a.habitId);
+const member = state.family.find(m => m.id === a.memberId);
+if (!habit || !member) return;
+html += renderTaskCard(a, habit, member, false);
+});
+}
+
+// Completed Tasks
+if (completed.length > 0) {
+html += `<p class="text-xs font-bold text-gray-400 mb-2 mt-4 px-1">COMPLETED ✅ (${completed.length})</p>`;
+completed.forEach(a => {
+const habit = state.habits.find(h => h.id === a.habitId);
+const member = state.family.find(m => m.id === a.memberId);
+if (!habit || !member) return;
+html += renderTaskCard(a, habit, member, true);
+});
+}
+
+html += '</div>';
+main.innerHTML = html;
+}
+
+function renderTaskCard(assignment, habit, member, isCompleted) {
+const energyColors = ['energy-low', 'energy-medium', 'energy-high'];
+const energyClass = energyColors[habit.energy || 0];
+
+return `
+<div class="habit-card bg-white rounded-xl p-4 card-shadow mb-2 ${isCompleted ? 'opacity-60' : ''} ${!isCompleted ? energyClass : ''}" onclick="${isCompleted ? `uncompleteTask('${assignment.habitId}','${assignment.memberId}')` : `completeTask('${assignment.habitId}','${assignment.memberId}')`}">
+<div class="flex items-center gap-3">
+<div class="w-11 h-11 rounded-full ${isCompleted ? 'bg-green-100' : 'bg-gray-100'} flex items-center justify-center text-xl flex-shrink-0">
+${isCompleted ? '<span class="checkmark">✅</span>' : habit.emoji || '📌'}
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-bold text-gray-800 text-sm ${isCompleted ? 'line-through' : ''}">${habit.name}</p>
+<p class="text-xs text-gray-400">${member.emoji} ${member.name} · ${habit.duration || 5} min · ${['Easy','Medium','Hard'][habit.energy || 0]}</p>
+${habit.ageVersion && habit.ageVersion[member.ageCategory] ? `<p class="text-xs text-purple-400 mt-0.5">💡 ${habit.ageVersion[member.ageCategory]}</p>` : ''}
+</div>
+<div class="flex-shrink-0">
+${isCompleted ? '🎉' : '<span class="text-2xl text-gray-300">○</span>'}
+</div>
+</div>
+</div>`;
+}
+
+function renderOnboarding() {
+return `
+<div class="slide-up text-center py-8">
+<div class="text-6xl mb-4">🏠</div>
+<h2 class="text-2xl font-extrabold text-gray-800 mb-2">Welcome to Your Family Hub!</h2>
+<p class="text-gray-500 mb-6 px-4">Let's set up your household so everyone can build great habits together.</p>
+<button onclick="showAddMember()" class="bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl px-8 py-4 font-bold text-lg card-shadow pulse-glow">
+👨‍👩‍👧‍👦 Add Your First Family Member
+</button>
+<p class="text-xs text-gray-400 mt-4">You can add more members later!</p>
+
+<div class="mt-8 bg-white rounded-2xl p-5 card-shadow text-left">
+<h3 class="font-bold text-gray-700 mb-3">✨ How it works:</h3>
+<div class="space-y-3 text-sm text-gray-500">
+<p>1️⃣ <strong>Add family members</strong> with their age & schedule</p>
+<p>2️⃣ <strong>Create habits</strong> for the whole family or individuals</p>
+<p>3️⃣ <strong>AI assigns tasks</strong> based on energy & availability</p>
+<p>4️⃣ <strong>Track together</strong> and celebrate milestones! 🎉</p>
+</div>
+</div>
+</div>`;
+}
+
+// ==================== HABITS TAB ====================
+function renderHabits() {
+const main = document.getElementById('mainContent');
+let html = `<div class="slide-up">
+<div class="flex items-center justify-between mt-2 mb-4">
+<h2 class="text-lg font-extrabold text-gray-800">Family Habits</h2>
+<button onclick="showAddHabit()" class="bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl px-4 py-2.5 font-bold text-sm card-shadow">+ Add Habit</button>
+</div>`;
+
+if (state.habits.length === 0) {
+html += `
+<div class="text-center py-12">
+<div class="text-5xl mb-3">🔄</div>
+<p class="text-gray-400 font-semibold">No habits yet!</p>
+<p class="text-gray-300 text-sm mt-1">Add your first family habit to get started</p>
+<button onclick="showAddHabit()" class="mt-4 bg-coral-400 text-white rounded-xl px-6 py-3 font-bold">Create Habit</button>
+</div>`;
+} else {
+const categories = [...new Set(state.habits.map(h => h.category || 'General'))];
+categories.forEach(cat => {
+const catHabits = state.habits.filter(h => (h.category || 'General') === cat);
+html += `<p class="text-xs font-bold text-gray-400 mb-2 mt-3 px-1">${cat.toUpperCase()} (${catHabits.length})</p>`;
+catHabits.forEach(h => {
+const assignedTo = state.family.filter(m => h.assignedTo?.includes(m.id) || !h.assignedTo?.length);
+html += `
+<div class="bg-white rounded-xl p-4 card-shadow mb-2 habit-card" onclick="showEditHabit('${h.id}')">
+<div class="flex items-center gap-3">
+<span class="text-2xl">${h.emoji || '📌'}</span>
+<div class="flex-1">
+<p class="font-bold text-gray-800 text-sm">${h.name}</p>
+<p class="text-xs text-gray-400">${h.frequency || 'Daily'} · ${h.duration || 5} min · ${['Easy','Medium','Hard'][h.energy || 0]}</p>
+<div class="flex gap-1 mt-1">${assignedTo.map(m => `<span class="text-xs bg-gray-100 rounded-full px-2 py-0.5">${m.emoji}</span>`).join('')}</div>
+</div>
+<span class="text-gray-300">›</span>
+</div>
+</div>`;
+});
+});
+
+html += `
+<button onclick="aiSuggestHabits()" class="w-full mt-4 bg-gradient-to-r from-purple-400 to-coral-400 text-white rounded-xl p-3 font-bold text-sm card-shadow flex items-center justify-center gap-2">
+✨ AI Suggest New Habits
+</button>`;
+}
+
+html += '</div>';
+main.innerHTML = html;
+}
+
+// ==================== FAMILY TAB ====================
+function renderFamily() {
+const main = document.getElementById('mainContent');
+let html = `<div class="slide-up">
+<div class="flex items-center justify-between mt-2 mb-4">
+<h2 class="text-lg font-extrabold text-gray-800">Family Members</h2>
+<button onclick="showAddMember()" class="bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl px-4 py-2.5 font-bold text-sm card-shadow">+ Add Member</button>
+</div>`;
+
+if (state.family.length === 0) {
+html += `
+<div class="text-center py-12">
+<div class="text-5xl mb-3">👨‍👩‍👧‍👦</div>
+<p class="text-gray-400 font-semibold">No family members yet!</p>
+<button onclick="showAddMember()" class="mt-4 bg-coral-400 text-white rounded-xl px-6 py-3 font-bold">Add First Member</button>
+</div>`;
+} else {
+state.family.forEach(m => {
+const memberHabits = state.habits.filter(h => h.assignedTo?.includes(m.id) || !h.assignedTo?.length);
+const todayKey = getTodayKey();
+const completedCount = memberHabits.filter(h => state.completions[getCompletionKey(h.id, m.id, todayKey)]).length;
+const streak = getStreak(m.id);
+
+html += `
+<div class="bg-white rounded-2xl p-4 card-shadow mb-3 habit-card" onclick="showEditMember('${m.id}')">
+<div class="flex items-center gap-3">
+<div class="w-14 h-14 rounded-full bg-gradient-to-br from-coral-100 to-peach-100 flex items-center justify-center text-3xl">${m.emoji}</div>
+<div class="flex-1">
+<p class="font-bold text-gray-800">${m.name}</p>
+<p class="text-xs text-gray-400">${m.role || 'Member'} · Age ${m.age || '?'} · ${ENERGY_LEVELS[m.energyToday || 1]}</p>
+<div class="flex items-center gap-2 mt-1">
+<span class="text-xs bg-mint-50 text-mint-400 px-2 py-0.5 rounded-full font-bold">${completedCount}/${memberHabits.length} today</span>
+${streak > 0 ? `<span class="text-xs streak-badge text-white px-2 py-0.5 rounded-full font-bold">🔥 ${streak} day streak</span>` : ''}
+</div>
+</div>
+<span class="text-gray-300">›</span>
+</div>
+${m.schedule ? `<p class="text-xs text-gray-300 mt-2 pl-17">🕐 ${m.schedule}</p>` : ''}
+</div>`;
+});
+}
+
+html += '</div>';
+main.innerHTML = html;
+}
+
+// ==================== STATS TAB ====================
+function renderStats() {
+const main = document.getElementById('mainContent');
+const weekData = getWeekData();
+
+let html = `<div class="slide-up">
+<h2 class="text-lg font-extrabold text-gray-800 mt-2 mb-4">🏆 Family Dashboard</h2>
+
+<!-- Weekly Overview -->
+<div class="bg-white rounded-2xl p-5 card-shadow mb-4">
+<p class="text-xs font-bold text-gray-400 mb-3">THIS WEEK</p>
+<div class="flex justify-between">
+${weekData.map(d => `
+<div class="flex flex-col items-center gap-1">
+<div class="w-8 h-8 rounded-full ${d.pct >= 100 ? 'bg-gradient-to-br from-coral-400 to-peach-400' : d.pct > 0 ? 'bg-coral-100' : 'bg-gray-100'} flex items-center justify-center text-xs font-bold ${d.pct >= 100 ? 'text-white' : 'text-gray-500'}">
+${d.pct >= 100 ? '⭐' : d.pct + '%'}
+</div>
+<span class="text-[10px] font-bold ${d.isToday ? 'text-coral-400' : 'text-gray-400'}">${d.day}</span>
+</div>
+`).join('')}
+</div>
+</div>
+
+<!-- Family Leaderboard -->
+<div class="bg-white rounded-2xl p-5 card-shadow mb-4">
+<p class="text-xs font-bold text-gray-400 mb-3">🏅 FAMILY LEADERBOARD</p>`;
+
+const leaderboard = state.family.map(m => ({
+...m,
+streak: getStreak(m.id),
+totalCompleted: Object.keys(state.completions).filter(k => k.includes(m.id) && state.completions[k]).length
+})).sort((a, b) => b.streak - a.streak || b.totalCompleted - a.totalCompleted);
+
+leaderboard.forEach((m, i) => {
+const medals = ['🥇', '🥈', '🥉'];
+html += `
+<div class="flex items-center gap-3 ${i > 0 ? 'mt-3' : ''}">
+<span class="text-xl w-8 text-center">${medals[i] || `${i+1}.`}</span>
+<span class="text-2xl">${m.emoji}</span>
+<div class="flex-1">
+<p class="font-bold text-gray-800 text-sm">${m.name}</p>
+<p class="text-xs text-gray-400">${m.totalCompleted} total · 🔥 ${m.streak} day streak</p>
+</div>
+${m.streak >= 7 ? '<span class="text-xs streak-badge text-white px-2 py-0.5 rounded-full font-bold">🌟 Super!</span>' : ''}
+</div>`;
+});
+
+html += `</div>
+
+<!-- AI Insights Button -->
+<button onclick="getAIWeeklyReport()" class="w-full bg-gradient-to-r from-purple-400 to-coral-400 text-white rounded-xl p-3 mb-4 font-bold text-sm card-shadow flex items-center justify-center gap-2">
+📊 Get AI Weekly Insights
+</button>
+
+<!-- AI Insights Container -->
+<div id="aiInsights"></div>
+</div>`;
+
+main.innerHTML = html;
+}
+
+// ==================== TASK COMPLETION ====================
+function completeTask(habitId, memberId) {
+const key = getCompletionKey(habitId, memberId);
+state.completions[key] = Date.now();
+saveState();
+
+const allDone = getTodayAssignments().every(a => state.completions[getCompletionKey(a.habitId, a.memberId)]);
+if (allDone && getTodayAssignments().length > 0) {
+confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+}
+
+render();
+}
+
+function uncompleteTask(habitId, memberId) {
+const key = getCompletionKey(habitId, memberId);
+delete state.completions[key];
+saveState();
+render();
+}
+
+function setEnergy(memberId, level) {
+const member = state.family.find(m => m.id === memberId);
+if (member) {
+member.energyToday = level;
+saveState();
+render();
+}
+}
+
+// ==================== ASSIGNMENTS ====================
+function getTodayAssignments() {
+const dayOfWeek = new Date().getDay();
+const dayNames = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const today = dayNames[dayOfWeek];
+
+let assignments = [];
+state.habits.forEach(habit => {
+if (habit.frequency === 'Weekdays' && (dayOfWeek === 0 || dayOfWeek === 6)) return;
+if (habit.frequency === 'Weekends' && dayOfWeek > 0 && dayOfWeek < 6) return;
+if (habit.scheduledDays && habit.scheduledDays.length > 0 && !habit.scheduledDays.includes(today)) return;
+
+const members = habit.assignedTo?.length ? habit.assignedTo : state.family.map(m => m.id);
+members.forEach(memberId => {
+const member = state.family.find(m => m.id === memberId);
+if (!member) return;
+assignments.push({ habitId: habit.id, memberId, priority: habit.priority || 0 });
+});
+});
+
+return assignments.sort((a, b) => (b.priority || 0) - (a.priority || 0));
+}
+
+function getStreak(memberId) {
+let streak = 0;
+const today = new Date();
+
+for (let i = 0; i < 365; i++) {
+const date = new Date(today);
+date.setDate(date.getDate() - i);
+const dateKey = date.toISOString().split('T')[0];
+
+const dayHabits = state.habits.filter(h => h.assignedTo?.includes(memberId) || !h.assignedTo?.length);
+if (dayHabits.length === 0) break;
+
+const allDone = dayHabits.every(h => state.completions[getCompletionKey(h.id, memberId, dateKey)]);
+if (allDone && i === 0 && dayHabits.length > 0) { streak++; continue; }
+if (allDone && dayHabits.length > 0) { streak++; } else if (i > 0) { break; }
+}
+return streak;
+}
+
+function getWeekData() {
+const today = new Date();
+const result = [];
+for (let i = 6; i >= 0; i--) {
+const date = new Date(today);
+date.setDate(date.getDate() - i);
+const dateKey = date.toISOString().split('T')[0];
+const dayAssignments = state.habits.flatMap(h => {
+const members = h.assignedTo?.length ? h.assignedTo : state.family.map(m => m.id);
+return members.map(mId => ({ habitId: h.id, memberId: mId }));
+});
+const total = dayAssignments.length;
+const done = dayAssignments.filter(a => state.completions[getCompletionKey(a.habitId, a.memberId, dateKey)]).length;
+result.push({
+day: date.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2),
+pct: total > 0 ? Math.round((done / total) * 100) : 0,
+isToday: i === 0
+});
+}
+return result;
+}
+
+// ==================== MODALS ====================
+function showModal(html) {
+document.getElementById('modalContent').innerHTML = html;
+document.getElementById('modalOverlay').classList.remove('hidden');
+}
+
+function hideModal() {
+document.getElementById('modalOverlay').classList.add('hidden');
+}
+
+function showLoading(text = 'Thinking...') {
+document.getElementById('loadingText').textContent = text;
+document.getElementById('loadingOverlay').classList.remove('hidden');
+}
+
+function hideLoading() {
+document.getElementById('loadingOverlay').classList.add('hidden');
+}
+
+// ==================== ADD MEMBER ====================
+function showAddMember() {
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-6">
+<h3 class="text-lg font-extrabold text-gray-800">Add Family Member</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-4">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Name</label>
+<input id="memberName" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" placeholder="e.g., Emma">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Age</label>
+<input id="memberAge" type="number" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" placeholder="e.g., 8" min="1" max="99">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Role</label>
+<select id="memberRole" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold">
+<option value="Parent">Parent</option>
+<option value="Child">Child</option>
+<option value="Teen">Teen</option>
+<option value="Grandparent">Grandparent</option>
+</select>
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Avatar</label>
+<div class="flex gap-2 flex-wrap">
+${MEMBER_EMOJIS.map(e => `<button onclick="document.getElementById('selectedEmoji').value='${e}'; document.querySelectorAll('.emoji-btn').forEach(b=>b.classList.remove('ring-2','ring-coral-400')); event.target.classList.add('ring-2','ring-coral-400')" class="emoji-btn w-12 h-12 rounded-full bg-gray-50 text-2xl flex items-center justify-center">${e}</button>`).join('')}
+</div>
+<input type="hidden" id="selectedEmoji" value="👩">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Typical Schedule (optional)</label>
+<input id="memberSchedule" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" placeholder="e.g., School 8am-3pm, Soccer 4-5pm">
+</div>
+<button onclick="addMember()" class="w-full bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl py-3.5 font-bold text-base card-shadow">Add Member ✨</button>
+</div>
+</div>`);
+}
+
+function addMember() {
+const name = document.getElementById('memberName').value.trim();
+const age = parseInt(document.getElementById('memberAge').value) || 0;
+const role = document.getElementById('memberRole').value;
+const emoji = document.getElementById('selectedEmoji').value;
+const schedule = document.getElementById('memberSchedule').value.trim();
+
+if (!name) { alert('Please enter a name!'); return; }
+
+let ageCategory = 'adult';
+if (age >= 3 && age <= 5) ageCategory = 'toddler';
+else if (age >= 6 && age <= 9) ageCategory = 'child';
+else if (age >= 10 && age <= 12) ageCategory = 'preteen';
+else if (age >= 13 && age <= 17) ageCategory = 'teen';
+
+state.family.push({
+id: 'member_' + Date.now(),
+name, age, role, emoji, schedule, ageCategory,
+energyToday: 1,
+createdAt: Date.now()
+});
+
+state.onboarded = true;
+saveState();
+hideModal();
+render();
+}
+
+function showEditMember(id) {
+const m = state.family.find(f => f.id === id);
+if (!m) return;
+
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-6">
+<h3 class="text-lg font-extrabold text-gray-800">Edit ${m.emoji} ${m.name}</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-4">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Name</label>
+<input id="editMemberName" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="${m.name}">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Age</label>
+<input id="editMemberAge" type="number" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="${m.age || ''}" min="1" max="99">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Schedule</label>
+<input id="editMemberSchedule" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="${m.schedule || ''}">
+</div>
+<button onclick="updateMember('${id}')" class="w-full bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl py-3.5 font-bold">Save Changes</button>
+<button onclick="deleteMember('${id}')" class="w-full bg-red-50 text-red-400 rounded-xl py-3.5 font-bold mt-2">Remove Member</button>
+</div>
+</div>`);
+}
+
+function updateMember(id) {
+const m = state.family.find(f => f.id === id);
+if (!m) return;
+m.name = document.getElementById('editMemberName').value.trim() || m.name;
+m.age = parseInt(document.getElementById('editMemberAge').value) || m.age;
+m.schedule = document.getElementById('editMemberSchedule').value.trim();
+
+let ageCategory = 'adult';
+if (m.age >= 3 && m.age <= 5) ageCategory = 'toddler';
+else if (m.age >= 6 && m.age <= 9) ageCategory = 'child';
+else if (m.age >= 10 && m.age <= 12) ageCategory = 'preteen';
+else if (m.age >= 13 && m.age <= 17) ageCategory = 'teen';
+m.ageCategory = ageCategory;
+
+saveState();
+hideModal();
+render();
+}
+
+function deleteMember(id) {
+if (!confirm('Remove this family member?')) return;
+state.family = state.family.filter(f => f.id !== id);
+state.habits.forEach(h => {
+if (h.assignedTo) h.assignedTo = h.assignedTo.filter(a => a !== id);
+});
+if (state.selectedMember === id) state.selectedMember = 'all';
+saveState();
+hideModal();
+render();
+}
+
+// ==================== ADD HABIT ====================
+function showAddHabit() {
+const memberChecks = state.family.map(m => `
+<label class="flex items-center gap-2 bg-gray-50 rounded-xl px-3 py-2.5">
+<input type="checkbox" value="${m.id}" class="habit-member-check w-5 h-5 rounded accent-coral-400">
+<span class="text-sm font-semibold">${m.emoji} ${m.name}</span>
+</label>
+`).join('');
+
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-6">
+<h3 class="text-lg font-extrabold text-gray-800">New Habit</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-4">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Habit Name</label>
+<input id="habitName" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" placeholder="e.g., Make bed, Read 10 pages">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Emoji</label>
+<input id="habitEmoji" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" placeholder="📚" maxlength="2" value="📌">
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Category</label>
+<select id="habitCategory" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold">
+<option>Chores</option>
+<option>Reading</option>
+<option>Exercise</option>
+<option>Hygiene</option>
+<option>Learning</option>
+<option>Spiritual</option>
+<option>Creative</option>
+<option>General</option>
+</select>
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Duration (min)</label>
+<input id="habitDuration" type="number" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="5" min="1" max="120">
+</div>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Frequency</label>
+<select id="habitFrequency" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold">
+<option>Daily</option>
+<option>Weekdays</option>
+<option>Weekends</option>
+<option>Custom</option>
+</select>
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Energy Level</label>
+<select id="habitEnergy" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold">
+<option value="0">🔋 Easy</option>
+<option value="1" selected>⚡ Medium</option>
+<option value="2">🔥 Hard</option>
+</select>
+</div>
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Assign To (leave empty = everyone)</label>
+<div class="space-y-2">${memberChecks}</div>
+</div>
+<button onclick="addHabit()" class="w-full bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl py-3.5 font-bold text-base card-shadow">Create Habit ✨</button>
+</div>
+</div>`);
+}
+
+function addHabit() {
+const name = document.getElementById('habitName').value.trim();
+if (!name) { alert('Please enter a habit name!'); return; }
+
+const assignedTo = [...document.querySelectorAll('.habit-member-check:checked')].map(c => c.value);
+
+state.habits.push({
+id: 'habit_' + Date.now(),
+name,
+emoji: document.getElementById('habitEmoji').value || '📌',
+category: document.getElementById('habitCategory').value,
+duration: parseInt(document.getElementById('habitDuration').value) || 5,
+frequency: document.getElementById('habitFrequency').value,
+energy: parseInt(document.getElementById('habitEnergy').value),
+assignedTo,
+priority: 0,
+ageVersion: {},
+createdAt: Date.now()
+});
+
+saveState();
+hideModal();
+render();
+}
+
+function showEditHabit(id) {
+const h = state.habits.find(x => x.id === id);
+if (!h) return;
+
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-6">
+<h3 class="text-lg font-extrabold text-gray-800">Edit ${h.emoji} ${h.name}</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-4">
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Name</label>
+<input id="editHabitName" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="${h.name}">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Duration (min)</label>
+<input id="editHabitDuration" type="number" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold" value="${h.duration || 5}">
+</div>
+<div>
+<label class="text-xs font-bold text-gray-500 block mb-1">Energy Level</label>
+<select id="editHabitEnergy" class="w-full bg-gray-50 rounded-xl px-4 py-3 border-0 focus:ring-2 focus:ring-coral-400 outline-none font-semibold">
+<option value="0" ${h.energy===0?'selected':''}>🔋 Easy</option>
+<option value="1" ${h.energy===1?'selected':''}>⚡ Medium</option>
+<option value="2" ${h.energy===2?'selected':''}>🔥 Hard</option>
+</select>
+</div>
+<button onclick="generateAgeVersions('${id}')" class="w-full bg-purple-50 text-purple-500 rounded-xl py-3 font-bold text-sm">✨ Generate Age-Appropriate Versions</button>
+${h.ageVersion && Object.keys(h.ageVersion).length > 0 ? `
+<div class="bg-purple-50 rounded-xl p-3">
+<p class="text-xs font-bold text-purple-400 mb-2">AGE VERSIONS</p>
+${Object.entries(h.ageVersion).map(([age, ver]) => `<p class="text-xs text-purple-600 mb-1"><strong>${age}:</strong> ${ver}</p>`).join('')}
+</div>` : ''}
+<button onclick="updateHabit('${id}')" class="w-full bg-gradient-to-r from-coral-400 to-peach-400 text-white rounded-xl py-3.5 font-bold">Save Changes</button>
+<button onclick="deleteHabit('${id}')" class="w-full bg-red-50 text-red-400 rounded-xl py-3.5 font-bold mt-2">Delete Habit</button>
+</div>
+</div>`);
+}
+
+function updateHabit(id) {
+const h = state.habits.find(x => x.id === id);
+if (!h) return;
+h.name = document.getElementById('editHabitName').value.trim() || h.name;
+h.duration = parseInt(document.getElementById('editHabitDuration').value) || h.duration;
+h.energy = parseInt(document.getElementById('editHabitEnergy').value);
+saveState();
+hideModal();
+render();
+}
+
+function deleteHabit(id) {
+if (!confirm('Delete this habit?')) return;
+state.habits = state.habits.filter(h => h.id !== id);
+saveState();
+hideModal();
+render();
+}
+
+// ==================== AI FEATURES ====================
+async function generateAgeVersions(habitId) {
+const habit = state.habits.find(h => h.id === habitId);
+if (!habit) return;
+
+const ageCategories = [...new Set(state.family.map(m => m.ageCategory))];
+if (ageCategories.length === 0) return;
+
+showLoading('Creating age-appropriate versions...');
+try {
+const res = await callAI('genericAI', {
+prompt: `You are a family habit expert. For the habit "${habit.name}" (category: ${habit.category}), create age-appropriate versions for these age categories: ${ageCategories.join(', ')}.
+
+Age categories mean: toddler=3-5 years, child=6-9 years, preteen=10-12 years, teen=13-17 years, adult=18+ years.
+
+Make each version appropriate for the age group - simpler for younger kids, more responsibility for older ones.
+
+Return a JSON object with key "ageVersions" which is an object where keys are the age category strings (${ageCategories.map(a => `"${a}"`).join(', ')}) and values are strings describing the age-appropriate version of this habit. Each string should be 5-15 words.
+
+Example format: {"ageVersions": {"toddler": "Put toys in the toy box", "child": "Make bed and tidy room"}}`
+});
+
+if (res.ageVersions) {
+habit.ageVersion = res.ageVersions;
+saveState();
+hideLoading();
+showEditHabit(habitId);
+}
+} catch (e) {
+hideLoading();
+alert('Error: ' + e.message);
+}
+}
+
+async function getAINudge() {
+if (state.family.length === 0 || state.habits.length === 0) {
+alert('Add family members and habits first!');
+return;
+}
+
+showLoading('Analyzing your family\'s day...');
+try {
+const todayKey = getTodayKey();
+const assignments = getTodayAssignments();
+const familyData = state.family.map(m => ({
+name: m.name,
+age: m.age,
+role: m.role,
+energy: ENERGY_LEVELS[m.energyToday || 1],
+schedule: m.schedule || 'flexible'
+}));
+
+const pendingTasks = assignments.filter(a => !state.completions[getCompletionKey(a.habitId, a.memberId, todayKey)]).map(a => {
+const habit = state.habits.find(h => h.id === a.habitId);
+const member = state.family.find(m => m.id === a.memberId);
+return { habit: habit?.name, member: member?.name, energy: ['Easy','Medium','Hard'][habit?.energy || 0], duration: habit?.duration };
+});
+
+const completedTasks = assignments.filter(a => state.completions[getCompletionKey(a.habitId, a.memberId, todayKey)]).map(a => {
+const habit = state.habits.find(h => h.id === a.habitId);
+const member = state.family.find(m => m.id === a.memberId);
+return { habit: habit?.name, member: member?.name };
+});
+
+const currentHour = new Date().getHours();
+
+const res = await callAI('genericAI', {
+prompt: `You are a family habit optimization AI for a household with children ages 3-12. Analyze this family's current day and provide smart, encouraging suggestions.
+
+Current time: ${currentHour}:00
+Day: ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}
+
+Family members: ${JSON.stringify(familyData)}
+Pending tasks: ${JSON.stringify(pendingTasks)}
+Completed tasks: ${JSON.stringify(completedTasks)}
+
+Provide personalized nudges considering:
+1. Each member's current energy level
+2. Time of day (morning routines vs evening wind-down)
+3. Age-appropriate expectations
+4. Realistic task redistribution if someone is low energy
+5. Fun ways to motivate kids
+
+Return JSON with these exact keys:
+- "nudges": an array of 3-4 strings, each a short encouraging suggestion (max 80 chars each), personalized with member names and emojis
+- "redistribution": a string (max 150 chars) suggesting any task swaps if energy levels don't match assignments, or "none" if all looks good
+- "familyCheer": a string (max 60 chars) - a fun motivational phrase for the whole family
+- "timeBasedTip": a string (max 100 chars) - a tip based on current time of day`
+});
+
+hideLoading();
+
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-lg font-extrabold text-gray-800">✨ Smart Suggestions</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+
+<div class="bg-gradient-to-r from-coral-50 to-peach-50 rounded-xl p-4 mb-4 text-center">
+<p class="text-lg font-extrabold text-coral-500">${res.familyCheer || '💪 You got this!'}</p>
+</div>
+
+<div class="space-y-3 mb-4">
+${(res.nudges || []).map(n => `
+<div class="bg-white rounded-xl p-3 card-shadow flex items-start gap-2">
+<span class="text-lg">💡</span>
+<p class="text-sm text-gray-700 font-semibold">${n}</p>
+</div>`).join('')}
+</div>
+
+${res.redistribution && res.redistribution !== 'none' ? `
+<div class="bg-sky-50 rounded-xl p-4 mb-4">
+<p class="text-xs font-bold text-sky-400 mb-1">🔄 SUGGESTED SWAP</p>
+<p class="text-sm text-sky-700 font-semibold">${res.redistribution}</p>
+</div>` : ''}
+
+<div class="bg-purple-50 rounded-xl p-4">
+<p class="text-xs font-bold text-purple-400 mb-1">🕐 TIME-BASED TIP</p>
+<p class="text-sm text-purple-700 font-semibold">${res.timeBasedTip || 'Keep up the great work!'}</p>
+</div>
+</div>`);
+} catch (e) {
+hideLoading();
+alert('Error getting suggestions: ' + e.message);
+}
+}
+
+async function aiSuggestHabits() {
+if (state.family.length === 0) { alert('Add family members first!'); return; }
+
+showLoading('Brainstorming habits for your family...');
+try {
+const familyData = state.family.map(m => ({ name: m.name, age: m.age, role: m.role }));
+const existingHabits = state.habits.map(h => h.name);
+
+const res = await callAI('genericAI', {
+prompt: `You are a family habit expert for households with children ages 3-12. Suggest 5 new habits for this family that they don't already have.
+
+Family: ${JSON.stringify(familyData)}
+Existing habits: ${JSON.stringify(existingHabits)}
+
+Consider age-appropriate tasks, family bonding activities, health habits, and educational activities.
+
+Return JSON with key "suggestions" which is an array of exactly 5 objects, each with:
+- "name": string (habit name, 2-5 words)
+- "emoji": string (single emoji)
+- "category": string (one of: Chores, Reading, Exercise, Hygiene, Learning, Spiritual, Creative, General)
+- "duration": number (minutes, between 5 and 30)
+- "energy": number (0=easy, 1=medium, 2=hard)
+- "description": string (one sentence explaining why this is great for the family)
+- "forAll": boolean (true if whole family, false if specific members)`
+});
+
+hideLoading();
+
+const suggestions = res.suggestions || [];
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-lg font-extrabold text-gray-800">✨ Suggested Habits</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-3">
+${suggestions.map((s, i) => `
+<div class="bg-white rounded-xl p-4 card-shadow">
+<div class="flex items-center gap-3 mb-2">
+<span class="text-2xl">${s.emoji}</span>
+<div class="flex-1">
+<p class="font-bold text-gray-800">${s.name}</p>
+<p class="text-xs text-gray-400">${s.category} · ${s.duration} min · ${['Easy','Medium','Hard'][s.energy]}</p>
+</div>
+<button onclick="addSuggestedHabit(${i})" class="bg-coral-400 text-white rounded-lg px-3 py-1.5 text-xs font-bold">+ Add</button>
+</div>
+<p class="text-xs text-gray-500">${s.description}</p>
+</div>`).join('')}
+</div>
+</div>`);
+
+window._aiSuggestions = suggestions;
+} catch (e) {
+hideLoading();
+alert('Error: ' + e.message);
+}
+}
+
+function addSuggestedHabit(index) {
+const s = window._aiSuggestions?.[index];
+if (!s) return;
+
+state.habits.push({
+id: 'habit_' + Date.now(),
+name: s.name,
+emoji: s.emoji,
+category: s.category,
+duration: s.duration,
+frequency: 'Daily',
+energy: s.energy,
+assignedTo: s.forAll ? [] : [],
+priority: 0,
+ageVersion: {},
+createdAt: Date.now()
+});
+
+saveState();
+event.target.textContent = '✓ Added';
+event.target.disabled = true;
+event.target.classList.replace('bg-coral-400', 'bg-green-400');
+}
+
+async function showAIOptimize() {
+if (state.family.length === 0 || state.habits.length === 0) {
+alert('Add family members and habits first!');
+return;
+}
+
+showLoading('Optimizing your family\'s schedule...');
+try {
+const familyData = state.family.map(m => ({
+name: m.name, age: m.age, role: m.role,
+energy: ENERGY_LEVELS[m.energyToday || 1],
+schedule: m.schedule || 'flexible',
+ageCategory: m.ageCategory
+}));
+
+const habitsData = state.habits.map(h => ({
+name: h.name, category: h.category, duration: h.duration,
+energy: h.energy, assignedTo: h.assignedTo?.map(id => state.family.find(m => m.id === id)?.name).filter(Boolean) || ['everyone']
+}));
+
+const todayKey = getTodayKey();
+const weekCompletions = {};
+for (let i = 0; i < 7; i++) {
+const d = new Date(); d.setDate(d.getDate() - i);
+const dk = d.toISOString().split('T')[0];
+weekCompletions[dk] = Object.keys(state.completions).filter(k => k.includes(dk) && state.completions[k]).length;
+}
+
+const res = await callAI('genericAI', {
+prompt: `You are a household rhythm optimization AI for families with children ages 3-12. Analyze this family's patterns and suggest optimizations.
+
+Family: ${JSON.stringify(familyData)}
+Habits: ${JSON.stringify(habitsData)}
+Completions this week (date: count): ${JSON.stringify(weekCompletions)}
+
+Analyze for:
+1. Conflict patterns (too many tasks at similar times, overloaded members)
+2. Energy mismatches (hard tasks when someone is low energy)
+3. Balance across family members
+4. Suggestions for better rhythm/timing
+
+Return JSON with:
+- "conflicts": array of 2-3 strings describing detected conflict patterns (max 100 chars each)
+- "optimizations": array of 3-4 strings with specific actionable suggestions (max 120 chars each)
+- "rhythmTip": string (max 150 chars) - a tip about household rhythm
+- "weeklyScore": number (1-10) rating how well the family is doing
+- "encouragement": string (max 80 chars) - personalized encouragement`
+});
+
+hideLoading();
+
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-4">
+<h3 class="text-lg font-extrabold text-gray-800">✨ Schedule Optimization</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+
+<div class="bg-gradient-to-r from-purple-50 to-coral-50 rounded-xl p-4 mb-4 text-center">
+<p class="text-3xl font-extrabold text-coral-500 mb-1">${res.weeklyScore || 7}/10</p>
+<p class="text-sm text-gray-500 font-semibold">${res.encouragement || 'Great job!'}</p>
+</div>
+
+${(res.conflicts || []).length > 0 ? `
+<div class="mb-4">
+<p class="text-xs font-bold text-red-400 mb-2">⚠️ DETECTED PATTERNS</p>
+${(res.conflicts || []).map(c => `<div class="bg-red-50 rounded-xl p-3 mb-2 text-sm text-red-600 font-semibold">${c}</div>`).join('')}
+</div>` : ''}
+
+<div class="mb-4">
+<p class="text-xs font-bold text-green-400 mb-2">💡 OPTIMIZATIONS</p>
+${(res.optimizations || []).map(o => `<div class="bg-green-50 rounded-xl p-3 mb-2 text-sm text-green-700 font-semibold">${o}</div>`).join('')}
+</div>
+
+<div class="bg-sky-50 rounded-xl p-4">
+<p class="text-xs font-bold text-sky-400 mb-1">🎵 RHYTHM TIP</p>
+<p class="text-sm text-sky-700 font-semibold">${res.rhythmTip || 'Consistency is key!'}</p>
+</div>
+</div>`);
+} catch (e) {
+hideLoading();
+alert('Error: ' + e.message);
+}
+}
+
+async function getAIWeeklyReport() {
+if (state.family.length === 0) { alert('Add family members first!'); return; }
+
+showLoading('Generating weekly insights...');
+try {
+const familyData = state.family.map(m => ({
+name: m.name, age: m.age, role: m.role,
+streak: getStreak(m.id),
+totalCompleted: Object.keys(state.completions).filter(k => k.includes(m.id) && state.completions[k]).length
+}));
+
+const weekData = getWeekData();
+
+const res = await callAI('genericAI', {
+prompt: `You are a family wellness coach for households with children ages 3-12. Create a warm, encouraging weekly report.
+
+Family stats: ${JSON.stringify(familyData)}
+Week progress (day: completion %): ${JSON.stringify(weekData.map(d => ({ day: d.day, pct: d.pct })))}
+
+Return JSON with:
+- "summary": string (2-3 sentences summarizing the week, max 200 chars, warm and encouraging)
+- "mvp": string (name of the family member who did best this week with a fun title like "Habit Hero" or "Super Star")
+- "improvementAreas": array of 2 strings (gentle suggestions for next week, max 80 chars each)
+- "celebration": string (max 100 chars, something specific to celebrate)
+- "nextWeekGoal": string (max 100 chars, a achievable goal for next week)`
+});
+
+hideLoading();
+
+const insightsDiv = document.getElementById('aiInsights');
+if (insightsDiv) {
+insightsDiv.innerHTML = `
+<div class="bg-white rounded-2xl p-5 card-shadow mb-4 slide-up">
+<p class="text-xs font-bold text-purple-400 mb-3">📊 WEEKLY INSIGHTS</p>
+<p class="text-sm text-gray-700 font-semibold mb-3">${res.summary}</p>
+
+<div class="bg-gradient-to-r from-coral-50 to-peach-50 rounded-xl p-3 mb-3 text-center">
+<p class="text-xs text-gray-400 font-bold">🏆 THIS WEEK'S MVP</p>
+<p class="text-lg font-extrabold text-coral-500">${res.mvp}</p>
+</div>
+
+<div class="bg-mint-50 rounded-xl p-3 mb-3">
+<p class="text-xs font-bold text-mint-400 mb-1">🎉 CELEBRATION</p>
+<p class="text-sm text-gray-700 font-semibold">${res.celebration}</p>
+</div>
+
+<div class="space-y-2 mb-3">
+<p class="text-xs font-bold text-gray-400">💪 FOR NEXT WEEK</p>
+${(res.improvementAreas || []).map(a => `<p class="text-sm text-gray-600">• ${a}</p>`).join('')}
+</div>
+
+<div class="bg-sky-50 rounded-xl p-3">
+<p class="text-xs font-bold text-sky-400 mb-1">🎯 NEXT WEEK'S GOAL</p>
+<p class="text-sm text-sky-700 font-semibold">${res.nextWeekGoal}</p>
+</div>
+</div>`;
+}
+} catch (e) {
+hideLoading();
+alert('Error: ' + e.message);
+}
+}
+
+// ==================== SETTINGS ====================
+function showSettings() {
+showModal(`
+<div class="p-6">
+<div class="flex items-center justify-between mb-6">
+<h3 class="text-lg font-extrabold text-gray-800">⚙️ Settings</h3>
+<button onclick="hideModal()" class="text-2xl text-gray-400">✕</button>
+</div>
+<div class="space-y-3">
+<div class="bg-gray-50 rounded-xl p-4">
+<p class="font-bold text-gray-700 text-sm">Family Members: ${state.family.length}</p>
+<p class="font-bold text-gray-700 text-sm">Active Habits: ${state.habits.length}</p>
+<p class="font-bold text-gray-700 text-sm">Total Completions: ${Object.keys(state.completions).filter(k => state.completions[k]).length}</p>
+</div>
+
+<button onclick="exportData()" class="w-full bg-sky-50 text-sky-500 rounded-xl py-3 font-bold">📤 Export Data</button>
+<button onclick="addSampleData()" class="w-full bg-purple-50 text-purple-500 rounded-xl py-3 font-bold">🎲 Load Sample Family</button>
+<button onclick="if(confirm('This will erase everything!')){localStorage.clear();location.reload();}" class="w-full bg-red-50 text-red-400 rounded-xl py-3 font-bold">🗑️ Reset Everything</button>
+
+<div class="text-center pt-4">
+<p class="text-xs text-gray-300">Household Habit Orchestrator v1.0</p>
+<p class="text-xs text-gray-300">AI Tokens: ${aiTokensInput}↑ ${aiTokensOutput}↓ · ${Math.round(aiTotalTime/1000)}s total</p>
+</div>
+</div>
+</div>`);
+}
+
+function exportData() {
+const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url; a.download = 'family-habits-backup.json'; a.click();
+URL.revokeObjectURL(url);
+}
+
+function addSampleData() {
+state.family = [
+{ id: 'member_1', name: 'Mom', age: 35, role: 'Parent', emoji: '👩', ageCategory: 'adult', energyToday: 1, schedule: 'Work 9-5', createdAt: Date.now() },
+{ id: 'member_2', name: 'Dad', age: 37, role: 'Parent', emoji: '👨', ageCategory: 'adult', energyToday: 2, schedule: 'Work 8-4', createdAt: Date.now() },
+{ id: 'member_3', name: 'Lily', age: 8, role: 'Child', emoji: '👧', ageCategory: 'child', energyToday: 2, schedule: 'School 8:30-3', createdAt: Date.now() },
+{ id: 'member_4', name: 'Max', age: 5, role: 'Child', emoji: '👦', ageCategory: 'toddler', energyToday: 2, schedule: 'Preschool 9-12', createdAt: Date.now() }
+];
+
+state.habits = [
+{ id: 'habit_1', name: 'Make Bed', emoji: '🛏️', category: 'Chores', duration: 3, frequency: 'Daily', energy: 0, assignedTo: ['member_1','member_2','member_3'], priority: 1, ageVersion: { child: 'Pull up covers and place pillow', toddler: 'Put stuffed animals on bed' }, createdAt: Date.now() },
+{ id: 'habit_2', name: 'Read Together', emoji: '📚', category: 'Reading', duration: 15, frequency: 'Daily', energy: 0, assignedTo: [], priority: 2, ageVersion: { child: 'Read a chapter book for 15 min', toddler: 'Listen to a picture book with parent' }, createdAt: Date.now() },
+{ id: 'habit_3', name: 'Family Walk', emoji: '🚶', category: 'Exercise', duration: 20, frequency: 'Daily', energy: 1, assignedTo: [], priority: 1, ageVersion: {}, createdAt: Date.now() },
+{ id: 'habit_4', name: 'Brush Teeth', emoji: '🪥', category: 'Hygiene', duration: 3, frequency: 'Daily', energy: 0, assignedTo: ['member_3','member_4'], priority: 3, ageVersion: { toddler: 'Brush with parent helping', child: 'Brush for 2 minutes with timer' }, createdAt: Date.now() },
+{ id: 'habit_5', name: 'Tidy Up Toys', emoji: '🧸', category: 'Chores', duration: 10, frequency: 'Daily', energy: 1, assignedTo: ['member_3','member_4'], priority: 1, ageVersion: { toddler: 'Put 5 toys in the bin', child: 'Organize toys and books in room' }, createdAt: Date.now() },
+{ id: 'habit_6', name: 'Gratitude Journal', emoji: '🙏', category: 'Spiritual', duration: 5, frequency: 'Daily', energy: 0, assignedTo: ['member_1','member_2','member_3'], priority: 0, ageVersion: { child: 'Draw or write one thing you are grateful for' }, createdAt: Date.now() }
+];
+
+state.onboarded = true;
+saveState();
+hideModal();
+render();
+}
+
+// ==================== CLOSE MODAL ON OVERLAY CLICK ====================
+document.getElementById('modalOverlay').addEventListener('click', function(e) {
+if (e.target === this) hideModal();
+});
+
+// ==================== INIT ====================
+loadState();
+render();
+</script>
+</body>
+</html>
